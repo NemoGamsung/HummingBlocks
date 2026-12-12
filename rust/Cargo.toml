@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/hb-dsl",
+    "crates/hb-dsp",
+    "crates/hb-audio",
+    "crates/hb-section",
+    "crates/hb-ai",
+    "crates/hb-ffi",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Proprietary"
+
+[workspace.dependencies]
+hb-dsl = { path = "crates/hb-dsl" }
+hb-dsp = { path = "crates/hb-dsp" }
+hb-audio = { path = "crates/hb-audio" }
+hb-section = { path = "crates/hb-section" }
+hb-ai = { path = "crates/hb-ai" }

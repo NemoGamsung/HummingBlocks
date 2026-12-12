@@ -1,0 +1,8 @@
+[package]
+name = "hb-section"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+hb-dsp.workspace = true
+hb-audio.workspace = true

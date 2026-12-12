@@ -1,0 +1,7 @@
+[package]
+name = "hb-dsp"
+version.workspace = true
+edition.workspace = true
+
+# 순수 Rust 크레이트 (OS 파일/스레드 의존성 금지 — 향후 WASM 타깃 호환 유지)
+[dependencies]
