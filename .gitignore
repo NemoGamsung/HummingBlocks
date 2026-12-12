@@ -1,0 +1,52 @@
+# === 로컬 전용 문서 (Git 업로드 금지) ===
+docs/plans/
+docs/AI_COLLABORATION_GUIDE.md
+
+# === AI 코딩 도구 지침 / 설정 (로컬 전용) ===
+AGENTS.md
+GEMINI.md
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+.agents/
+.gemini/
+.cursor/
+.cursorrules
+
+# === OS / Editor ===
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.iml
+*.swp
+
+# === Secrets / Env ===
+.env
+.env.*
+*.jks
+*.keystore
+key.properties
+local.properties
+
+# === Rust ===
+rust/target/
+**/*.rs.bk
+*.pdb
+
+# === iOS / Xcode ===
+ios/DerivedData/
+ios/build/
+ios/Pods/
+ios/**/xcuserdata/
+ios/**/*.xcuserstate
+ios/**/*.moved-aside
+
+# === Android / Gradle ===
+android/.gradle/
+android/build/
+android/*/build/
+android/.cxx/
+android/captures/
+android/*.apk
+android/*.aab
