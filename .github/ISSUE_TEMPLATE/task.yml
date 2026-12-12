@@ -1,0 +1,48 @@
+name: 🔧 작업 (Task)
+description: 기능이 아닌 작업을 등록합니다. (리팩토링, 문서, 테스트, 빌드/환경 설정 등)
+title: "[Task] "
+type: Task
+labels: ["task"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: 작업 영역 (다중 선택)
+      multiple: true
+      options:
+        - rust
+        - ios
+        - android
+        - assets
+        - scripts
+        - tests
+        - docs
+    validations:
+      required: true
+
+  - type: textarea
+    id: background
+    attributes:
+      label: 작업 배경 / 내용
+      description: 어떤 작업인지, 왜 필요한지 설명해주세요.
+      placeholder: UniFFI Swift/Kotlin 바인딩 생성 과정을 스크립트로 자동화해야 합니다.
+    validations:
+      required: true
+
+  - type: textarea
+    id: todo
+    attributes:
+      label: 할 일
+      description: 체크리스트로 적어주세요.
+      placeholder: |
+        - [ ] 스크립트 작성
+        - [ ] iOS/Android 로컬 빌드 확인
+        - [ ] 문서 업데이트
+    validations:
+      required: true
+
+  - type: textarea
+    id: done-condition
+    attributes:
+      label: 완료 조건 (선택)
+      placeholder: 스크립트 1회 실행으로 XCFramework와 JNI .so가 생성된다.

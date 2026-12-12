@@ -1,0 +1,22 @@
+# GitHub Release의 "Generate release notes" 자동 분류 규칙 (Actions 비용 0)
+changelog:
+  exclude:
+    labels:
+      - skip-release-notes
+      - release
+      - back-merge
+  categories:
+    - title: "⚠️ 호환성 변경"
+      labels: ["breaking"]
+    - title: "✨ 기능"
+      labels: ["feature"]
+    - title: "🐞 버그 수정"
+      labels: ["bug"]
+    - title: "🔧 작업"
+      labels: ["task"]
+    - title: "📝 문서"
+      labels: ["docs"]
+    - title: "📦 의존성"
+      labels: ["dependencies"]
+    - title: "기타"
+      labels: ["*"]
