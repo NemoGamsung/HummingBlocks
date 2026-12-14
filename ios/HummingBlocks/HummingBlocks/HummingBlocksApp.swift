@@ -12,7 +12,7 @@ import SwiftUI
 struct HummingBlocksApp: App {
     var body: some Scene {
         WindowGroup {
-            SplashView()
+            RootView()
         }
     }
 }
