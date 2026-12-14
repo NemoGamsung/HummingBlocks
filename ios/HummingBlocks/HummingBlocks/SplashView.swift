@@ -7,8 +7,10 @@
 
 import SwiftUI
 
-/// 스플래시.
+/// 스플래시. 로고는 홈으로 넘어갈 때 홈의 로고 자리로 이동한다.
 struct SplashView: View {
+    let ns: Namespace.ID
+
     var body: some View {
         ZStack {
             Color("BrandBlue").ignoresSafeArea()
@@ -18,11 +20,14 @@ struct SplashView: View {
             Image(decorative: "Logo")
                 .resizable()
                 .scaledToFit()
+                // HomeView와 같이 frame보다 위에 둬야 크기도 함께 변한다
+                .matchedGeometryEffect(id: "logo", in: ns)
                 .frame(width: 300)
         }
     }
 }
 
 #Preview {
-    SplashView()
+    @Previewable @Namespace var ns
+    SplashView(ns: ns)
 }
