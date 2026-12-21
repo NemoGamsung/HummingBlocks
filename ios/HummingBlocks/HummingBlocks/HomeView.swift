@@ -11,25 +11,24 @@ import Lottie
 /// 진입화면. 배치 값과 배율 계산은 docs/architecture/ui_layout_rules.md 2장·7장을 따른다.
 struct HomeView: View {
     let ns: Namespace.ID
+    @Environment(\.designScale) private var s
 
     var body: some View {
         ZStack {
             Color("BrandBlue").ignoresSafeArea()
             GeometryReader { proxy in
-                // 360×740 캔버스 기준 배율. 너비는 500까지만 반영한다
-                let s = min(min(proxy.size.width, 500) / 360, proxy.size.height / 740)
                 let extra = max(0, proxy.size.height - 740 * s)
                 // 남는 높이를 늘어나는 간격 네 곳(77+52+37+67=233)에 설계 비율대로 나눈다
                 let g = s + extra / 233
                 VStack(spacing: 0) {
                     Spacer().frame(height: 77 * g)
-                    logo(s)
+                    logo
                     Spacer().frame(height: 52 * g)
-                    band(s, screenWidth: proxy.size.width)
+                    band(screenWidth: proxy.size.width)
                     Spacer().frame(height: 37 * g)
-                    headphoneNotice(s)
+                    headphoneNotice
                     Spacer().frame(height: 16 * s)
-                    startButton(s)
+                    startButton
                     Spacer()
                 }
                 .frame(maxWidth: .infinity)
@@ -39,7 +38,7 @@ struct HomeView: View {
 
     // MARK: - 조각
 
-    private func logo(_ s: CGFloat) -> some View {
+    private var logo: some View {
         Image(decorative: "Logo")
             .resizable()
             .scaledToFit()
@@ -48,7 +47,7 @@ struct HomeView: View {
             .frame(width: 225 * s, height: 80 * s)
     }
 
-    private func band(_ s: CGFloat, screenWidth: CGFloat) -> some View {
+    private func band(screenWidth: CGFloat) -> some View {
         LottieView(animation: .named("home_lottie"))
             .resizable()
             .looping()
@@ -65,7 +64,7 @@ struct HomeView: View {
             }
     }
 
-    private func headphoneNotice(_ s: CGFloat) -> some View {
+    private var headphoneNotice: some View {
         HStack(spacing: 10 * s) {
             Image("Headphone")
                 .resizable()
@@ -83,7 +82,7 @@ struct HomeView: View {
         .accessibilityHidden(true)
     }
 
-    private func startButton(_ s: CGFloat) -> some View {
+    private var startButton: some View {
         Button {
             print("시작하기 눌림")
         } label: {
