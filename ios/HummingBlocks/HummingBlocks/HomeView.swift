@@ -11,6 +11,8 @@ import Lottie
 /// 진입화면. 배치 값과 배율 계산은 docs/architecture/ui_layout_rules.md 2장·7장을 따른다.
 struct HomeView: View {
     let ns: Namespace.ID
+    // 시작 버튼의 동작은 이 화면을 만든 RootView에서 정한다.
+    let onStart: () -> Void
     @Environment(\.designScale) private var s
 
     var body: some View {
@@ -84,7 +86,7 @@ struct HomeView: View {
 
     private var startButton: some View {
         Button {
-            print("시작하기 눌림")
+            onStart()
         } label: {
             Text("시작하기")
                 .font(.custom("NanumSquareRoundOTFEB", fixedSize: 26 * s))
@@ -123,7 +125,17 @@ struct PinkPillButtonStyle: ButtonStyle {
     }
 }
 
-#Preview {
-    @Previewable @Namespace var ns
-    HomeView(ns: ns)
+// iOS 15.6에서도 빌드할 수 있게 Preview용 뷰에서 네임스페이스를 만든다.
+struct HomeView_Previews: PreviewProvider {
+    static var previews: some View {
+        PreviewContent()
+    }
+
+    private struct PreviewContent: View {
+        @Namespace private var ns
+
+        var body: some View {
+            HomeView(ns: ns, onStart: {})
+        }
+    }
 }
