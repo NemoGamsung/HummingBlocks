@@ -28,7 +28,17 @@ struct SplashView: View {
     }
 }
 
-#Preview {
-    @Previewable @Namespace var ns
-    SplashView(ns: ns)
+// Preview에서도 로고 전환에 필요한 네임스페이스를 뷰에 넘긴다.
+struct SplashView_Previews: PreviewProvider {
+    static var previews: some View {
+        PreviewContent()
+    }
+
+    private struct PreviewContent: View {
+        @Namespace private var ns
+
+        var body: some View {
+            SplashView(ns: ns)
+        }
+    }
 }
