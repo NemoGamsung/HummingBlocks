@@ -10,6 +10,8 @@ import SwiftUI
 /// 장르 선택 화면. 배치 값은 Figma 팝 시안(2648:17569)의 360×740 캔버스를 기준으로 한다.
 struct GenreSelectionView: View {
     @Environment(\.designScale) private var scale
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var previewPlayer = GenrePreviewPlayer()
     @State private var selectedIndex = 0
     @State private var movesToNext = true
 
@@ -104,6 +106,22 @@ struct GenreSelectionView: View {
             }
             .padding(.top, 627 * scale)
         }
+        // 첫 진입과 장르 변경을 따로 받아 iOS 15.6에서도 자동 재생한다.
+        .onAppear {
+            guard scenePhase == .active else { return }
+            previewPlayer.play(genreID: genre.id)
+        }
+        .onChange(of: genre.id) { genreID in
+            guard scenePhase == .active else { return }
+            previewPlayer.play(genreID: genreID)
+        }
+        .onChange(of: scenePhase) { phase in
+            // 앱이 비활성화되면 멈춘다. 복귀 후에는 다음 장르 선택에서 다시 재생한다.
+            if phase != .active {
+                previewPlayer.stop()
+            }
+        }
+        .onDisappear { previewPlayer.stop() }
     }
 
     // MARK: - 조각
