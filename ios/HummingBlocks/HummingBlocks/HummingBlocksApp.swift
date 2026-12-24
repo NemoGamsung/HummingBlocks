@@ -7,12 +7,12 @@
 
 import SwiftUI
 
-/// 앱 진입점.
+/// HummingBlocks iOS 앱 진입점. 최상위 루트 뷰(`RootView`)를 윈도우에 올린다.
 @main
 struct HummingBlocksApp: App {
     var body: some Scene {
         WindowGroup {
-            RootView()
+            RootView() // 스플래시 → 홈 → 장르 선택 → 블록 촬영 전체 흐름 관리
         }
     }
 }
