@@ -15,6 +15,7 @@ struct RootView: View {
         case home                     // 시작하기 홈 화면
         case genreSelection           // 장르 선택 및 미리듣기 메인 화면
         case blockCamera(genreID: String) // 블록 촬영 화면(선택된 장르 ID 필수 전달)
+        case genrePlay(genreID: String, blocks: [Block]) // 인식된 악보 확인 및 연주
     }
 
     @State private var screen: Screen = .splash // 현재 표시 중인 화면 상태
@@ -48,6 +49,13 @@ struct RootView: View {
                     // 메인 버튼을 누르면 선택했던 장르 인덱스를 유지한 채 장르 선택으로 돌아간다.
                     BlockCameraView(genreID: genreID) {
                         screen = .genreSelection // '메인' 탭 → 장르 선택 복귀
+                    } onBlocksRecognized: { blocks in
+                        guard !blocks.isEmpty else { return }
+                        screen = .genrePlay(genreID: genreID, blocks: blocks)
+                    }
+                case .genrePlay(let genreID, let blocks):
+                    GenrePlayView(blocks: blocks) {
+                        screen = .blockCamera(genreID: genreID)
                     }
                 }
                 

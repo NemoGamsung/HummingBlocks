@@ -7,7 +7,16 @@ edition.workspace = true
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
+uniffi = "0.33"
 block-engine.workspace = true
 audio-mixer.workspace = true
 custom-genre.workspace = true
 ai-inference.workspace = true
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "hb-bindgen"
+path = "src/bin/bindgen.rs"
+required-features = ["bindgen"]
