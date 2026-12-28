@@ -3,7 +3,8 @@
 //! 12종의 오류(연주 불가)를 고정 순서대로 교정하며 단계별 스냅샷과 빈 자리(placeholder)를 기록하고,
 //! 오류가 없거나 오류 교정이 끝난 악보에 대해 7종의 경고(연주 가능) 진단·교정 단계를 생성한다.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::ops::Range;
 
 use crate::model::{Block, BlockKind, Instrument, Plate};
 
@@ -252,29 +253,35 @@ impl Item {
     }
 }
 
-/// 헤더부터 다음 헤더 직전까지의 묶음. `head`가 `None`이면 헤더 앞의 떠 있는 블록이다.
+/// 헤더부터 다음 헤더 직전까지의 묶음 범위. `Item`을 복사하지 않고 인덱스 구간(`Range`)만 보관한다.
+#[derive(Debug, Clone)]
 struct Group {
     head: Option<BlockKind>,
-    items: Vec<Item>,
+    range: Range<usize>,
 }
 
 impl Group {
-    fn head_id(&self) -> usize {
-        self.items[0].id
+    fn items<'a>(&self, cur: &'a [Item]) -> &'a [Item] {
+        &cur[self.range.clone()]
+    }
+
+    fn head_id(&self, cur: &[Item]) -> usize {
+        cur[self.range.start].id
     }
 
     fn is_body(&self) -> bool {
         matches!(self.head, Some(BlockKind::Start | BlockKind::Repeat))
     }
 
-    fn has_content(&self) -> bool {
-        self.items.iter().any(|i| i.is_content())
+    fn has_content(&self, cur: &[Item]) -> bool {
+        self.items(cur).iter().any(|i| i.is_content())
     }
 }
 
+/// `cur` 슬라이스를 헤더 기준으로 분할해 중첩 `Vec` 할당 없이 범위 목록만 반환한다.
 fn groups_of(cur: &[Item]) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
-    for &item in cur {
+    for (idx, item) in cur.iter().enumerate() {
         let is_head = matches!(
             item.block.kind,
             BlockKind::Start | BlockKind::Repeat | BlockKind::StarSave
@@ -282,10 +289,11 @@ fn groups_of(cur: &[Item]) -> Vec<Group> {
         if groups.is_empty() || is_head {
             groups.push(Group {
                 head: if is_head { Some(item.block.kind) } else { None },
-                items: Vec::new(),
+                range: idx..(idx + 1),
             });
+        } else {
+            groups.last_mut().unwrap().range.end = idx + 1;
         }
-        groups.last_mut().unwrap().items.push(item);
     }
     groups
 }
@@ -300,11 +308,11 @@ struct Snapshot {
 struct Work {
     rng: Option<SimpleRng>,
     cur: Vec<Item>,
-    before_items: HashMap<usize, Item>,
+    /// ID가 0부터 순차 증가하므로 `HashMap` 대신 `Vec` 인덱싱(O(1))으로 모든 생성 항목을 보관한다.
+    all_items: Vec<Item>,
     before_order: Vec<usize>,
     placeholder_ids: HashSet<usize>,
     snapshots: Vec<Snapshot>,
-    next_id: usize,
 }
 
 impl Work {
@@ -314,21 +322,24 @@ impl Work {
             .enumerate()
             .map(|(id, &block)| Item { id, block })
             .collect();
-        let before_items: HashMap<usize, Item> = cur.iter().map(|&i| (i.id, i)).collect();
-        let before_order: Vec<usize> = cur.iter().map(|i| i.id).collect();
+        let all_items = cur.clone();
+        let before_order: Vec<usize> = (0..cur.len()).collect();
         let rng = match strategy {
             FillStrategy::Deterministic => None,
             FillStrategy::Seeded(seed) => Some(SimpleRng::new(seed)),
         };
         Self {
             rng,
-            next_id: cur.len(),
             cur,
-            before_items,
+            all_items,
             before_order,
             placeholder_ids: HashSet::new(),
             snapshots: Vec::new(),
         }
+    }
+
+    fn next_id(&self) -> usize {
+        self.all_items.len()
     }
 
     fn groups(&self) -> Vec<Group> {
@@ -342,10 +353,10 @@ impl Work {
     /// `index` 자리에 블록을 삽입한다. `placeholder`가 true이면 수정 전 목록에도 빈 자리로 기록한다.
     fn insert(&mut self, index: usize, block: Block, placeholder: bool) -> Item {
         let item = Item {
-            id: self.next_id,
+            id: self.all_items.len(),
             block,
         };
-        self.next_id += 1;
+        self.all_items.push(item);
         if placeholder {
             let mut pos = 0;
             for j in (0..index).rev() {
@@ -355,7 +366,6 @@ impl Work {
                 }
             }
             self.before_order.insert(pos, item.id);
-            self.before_items.insert(item.id, item);
             self.placeholder_ids.insert(item.id);
         }
         self.cur.insert(index, item);
@@ -403,17 +413,17 @@ impl Work {
         self.cur.retain(|i| !ids.contains(&i.id));
     }
 
-    fn record(&mut self, code: ScoreIssueCode, row_ids: Vec<usize>, fixed: Vec<usize>) {
+    fn record(&mut self, code: ScoreIssueCode, row_ids: Vec<usize>, fixed: &[usize]) {
         self.snapshots.push(Snapshot {
             code,
             row_ids,
-            fixed: fixed.into_iter().collect(),
+            fixed: fixed.iter().copied().collect(),
             rows: self.cur.clone(),
         });
     }
 
     fn apply_warning_fix(&mut self, issue: &ScoreIssue) {
-        let ids = issue.row_ids.clone();
+        let ids = &issue.row_ids;
         let mut added = Vec::new();
         let fixed: Vec<usize>;
         match issue.code {
@@ -421,7 +431,7 @@ impl Work {
             | ScoreIssueCode::EmptyStart
             | ScoreIssueCode::EmptyRepeat
             | ScoreIssueCode::EmptyCondition => {
-                for &id in &ids {
+                for &id in ids {
                     if let Some(at) = self.index_of_id(id) {
                         let fill = self.fill_instrument();
                         added.push(self.insert(at + 1, fill, false).id);
@@ -429,22 +439,21 @@ impl Work {
                 }
                 let mut f = added;
                 if issue.code == ScoreIssueCode::EmptyCondition {
-                    f.extend_from_slice(&ids);
+                    f.extend_from_slice(ids);
                 }
                 fixed = f;
             }
             ScoreIssueCode::StarSaveWithoutRun => {
                 let groups = self.groups();
-                let body: Vec<&Group> = groups.iter().filter(|g| g.is_body()).collect();
-                let Some(target) = body
+                let target_last_id = groups
                     .iter()
-                    .copied()
+                    .filter(|g| g.is_body())
                     .find(|g| g.head == Some(BlockKind::Start))
-                    .or_else(|| body.first().copied())
-                else {
+                    .or_else(|| groups.iter().find(|g| g.is_body()))
+                    .map(|g| self.cur[g.range.end - 1].id);
+                let Some(last_id) = target_last_id else {
                     return;
                 };
-                let last_id = target.items.last().unwrap().id;
                 if let Some(at) = self.index_of_id(last_id) {
                     let run = self.insert(
                         at + 1,
@@ -460,11 +469,13 @@ impl Work {
                 }
             }
             ScoreIssueCode::OperationWithoutLevel => {
-                for &id in &ids {
-                    // 앞서 넣은 숫자 블록이 이 줄을 이미 초기화했으면 중복 삽입하지 않는다.
-                    let uninit = uninitialized_operations(&self.groups());
-                    if !uninit.contains(&id) {
-                        continue;
+                for &id in ids {
+                    // 첫 삽입 이후에만 재검사해 앞서 넣은 숫자 블록이 이미 초기화한 줄은 건너뛴다.
+                    if !added.is_empty() {
+                        let gs = self.groups();
+                        if !uninitialized_operations(&self.cur, &gs).contains(&id) {
+                            continue;
+                        }
                     }
                     if let Some(at) = self.index_of_id(id) {
                         let item = self.cur[at];
@@ -481,16 +492,16 @@ impl Work {
                     }
                 }
                 let mut f = added;
-                f.extend_from_slice(&ids);
+                f.extend_from_slice(ids);
                 fixed = f;
             }
             ScoreIssueCode::InstrumentWithoutLevel => {
-                self.replace_with_level(&ids);
-                fixed = ids.clone();
+                self.replace_with_level(ids);
+                fixed = ids.to_vec();
             }
             _ => return,
         }
-        self.record(issue.code, ids, fixed);
+        self.record(issue.code, ids.to_vec(), &fixed);
     }
 
     // --- 오류 12종 검사 및 교정 메서드 ---
@@ -520,7 +531,7 @@ impl Work {
             self.record(
                 ScoreIssueCode::NoStartOrRepeat,
                 vec![start.id, run.id],
-                vec![start.id, run.id],
+                &[start.id, run.id],
             );
         } else {
             let start = self.insert(
@@ -531,11 +542,7 @@ impl Work {
                 },
                 true,
             );
-            self.record(
-                ScoreIssueCode::NoStartOrRepeat,
-                vec![start.id],
-                vec![start.id],
-            );
+            self.record(ScoreIssueCode::NoStartOrRepeat, vec![start.id], &[start.id]);
         }
     }
 
@@ -545,15 +552,15 @@ impl Work {
         if same.len() < 2 {
             return;
         }
-        let row_ids: Vec<usize> = same.iter().map(|g| g.head_id()).collect();
-        let keep_head = same[0].head_id();
+        let row_ids: Vec<usize> = same.iter().map(|g| g.head_id(&self.cur)).collect();
+        let keep_head = same[0].head_id(&self.cur);
         let drop: HashSet<usize> = same
             .iter()
             .skip(1)
-            .flat_map(|g| g.items.iter().map(|i| i.id))
+            .flat_map(|g| g.items(&self.cur).iter().map(|i| i.id))
             .collect();
         self.remove_ids(&drop);
-        self.record(code, row_ids, vec![keep_head]);
+        self.record(code, row_ids, &[keep_head]);
     }
 
     fn duplicate_condition(&mut self, code: ScoreIssueCode, kind: BlockKind) {
@@ -562,24 +569,24 @@ impl Work {
         let mut fixed = Vec::new();
         let mut drop = HashSet::new();
         for g in gs.iter().filter(|g| g.is_body()) {
-            let same: Vec<Item> = g
-                .items
+            let same: Vec<usize> = g
+                .items(&self.cur)
                 .iter()
-                .copied()
                 .filter(|i| i.block.kind == kind)
+                .map(|i| i.id)
                 .collect();
             if same.len() < 2 {
                 continue;
             }
-            row_ids.extend(same.iter().map(|i| i.id));
-            fixed.push(same[0].id);
-            drop.extend(same.iter().skip(1).map(|i| i.id));
+            row_ids.extend_from_slice(&same);
+            fixed.push(same[0]);
+            drop.extend(same.iter().skip(1).copied());
         }
         if row_ids.is_empty() {
             return;
         }
         self.remove_ids(&drop);
-        self.record(code, row_ids, fixed);
+        self.record(code, row_ids, &fixed);
     }
 
     fn else_without_if(&mut self) {
@@ -588,14 +595,14 @@ impl Work {
             .into_iter()
             .filter(|g| g.is_body())
             .filter_map(|g| {
-                let has_if = g
-                    .items
+                let items = g.items(&self.cur);
+                let has_if = items
                     .iter()
                     .any(|i| matches!(i.block.kind, BlockKind::IfLeft | BlockKind::IfRight));
                 if has_if {
                     return None;
                 }
-                g.items
+                items
                     .iter()
                     .find(|i| i.block.kind == BlockKind::Else)
                     .map(|i| i.id)
@@ -624,7 +631,7 @@ impl Work {
         }
         let mut fixed = inserted;
         fixed.extend_from_slice(&targets);
-        self.record(ScoreIssueCode::ElseWithoutIf, targets, fixed);
+        self.record(ScoreIssueCode::ElseWithoutIf, targets, &fixed);
     }
 
     fn non_instrument_in_star_save(&mut self) {
@@ -635,17 +642,17 @@ impl Work {
             .collect();
         let bad: Vec<usize> = saves
             .iter()
-            .flat_map(|g| g.items.iter().skip(1))
+            .flat_map(|g| g.items(&self.cur).iter().skip(1))
             .filter(|i| !i.is_instrument())
             .map(|i| i.id)
             .collect();
         if bad.is_empty() {
             return;
         }
-        let fixed: Vec<usize> = saves.iter().map(|g| g.head_id()).collect();
+        let fixed: Vec<usize> = saves.iter().map(|g| g.head_id(&self.cur)).collect();
         let drop: HashSet<usize> = bad.iter().copied().collect();
         self.remove_ids(&drop);
-        self.record(ScoreIssueCode::NonInstrumentInStarSave, bad, fixed);
+        self.record(ScoreIssueCode::NonInstrumentInStarSave, bad, &fixed);
     }
 
     fn operation_in_star_save(&mut self) {
@@ -653,7 +660,7 @@ impl Work {
             .groups()
             .into_iter()
             .filter(|g| g.head == Some(BlockKind::StarSave))
-            .flat_map(|g| g.items.into_iter().skip(1))
+            .flat_map(|g| g.items(&self.cur).iter().skip(1))
             .filter(|i| i.is_instrument() && i.is_operation())
             .map(|i| i.id)
             .collect();
@@ -661,7 +668,8 @@ impl Work {
             return;
         }
         self.replace_with_level(&bad);
-        self.record(ScoreIssueCode::OperationInStarSave, bad.clone(), bad);
+        let fixed = bad.clone();
+        self.record(ScoreIssueCode::OperationInStarSave, bad, &fixed);
     }
 
     fn star_run_without_save(&mut self) {
@@ -669,10 +677,11 @@ impl Work {
         if gs.iter().any(|g| g.head == Some(BlockKind::StarSave)) {
             return;
         }
-        let has_run = gs
-            .iter()
-            .filter(|g| g.is_body())
-            .any(|g| g.items.iter().any(|i| i.block.kind == BlockKind::StarRun));
+        let has_run = gs.iter().filter(|g| g.is_body()).any(|g| {
+            g.items(&self.cur)
+                .iter()
+                .any(|i| i.block.kind == BlockKind::StarRun)
+        });
         if !has_run {
             return;
         }
@@ -689,14 +698,14 @@ impl Work {
         self.record(
             ScoreIssueCode::StarRunWithoutSave,
             vec![save.id, inst.id],
-            vec![save.id, inst.id],
+            &[save.id, inst.id],
         );
     }
 
     fn no_instrument(&mut self) {
         let gs = self.groups();
         let body: Vec<&Group> = gs.iter().filter(|g| g.is_body()).collect();
-        if body.iter().any(|g| g.has_content()) {
+        if body.iter().any(|g| g.has_content(&self.cur)) {
             return;
         }
         let Some(target) = body
@@ -707,11 +716,11 @@ impl Work {
         else {
             return;
         };
-        let head_id = target.head_id();
+        let head_id = target.head_id(&self.cur);
         if let Some(at) = self.index_of_id(head_id) {
             let fill = self.fill_instrument();
             let inst = self.insert(at + 1, fill, true);
-            self.record(ScoreIssueCode::NoInstrument, vec![inst.id], vec![inst.id]);
+            self.record(ScoreIssueCode::NoInstrument, vec![inst.id], &[inst.id]);
         }
     }
 }
@@ -863,7 +872,7 @@ fn error_diagnosis(work: Work, strategy: FillStrategy) -> ScoreDiagnosis {
         .iter()
         .map(|&id| ScoreRow {
             id,
-            block: work.before_items[&id].block,
+            block: work.all_items[id].block, // O(1) 직접 배열 인덱싱
             is_placeholder: work.placeholder_ids.contains(&id),
             mark: if before_marks.contains(&id) {
                 ScoreRowMark::Error
@@ -881,7 +890,7 @@ fn error_diagnosis(work: Work, strategy: FillStrategy) -> ScoreDiagnosis {
         &no_badge,
     );
     let last_rows = &work.snapshots.last().unwrap().rows;
-    let follow_up = follow_up_warnings(last_rows, work.next_id, strategy).map(Box::new);
+    let follow_up = follow_up_warnings(last_rows, work.next_id(), strategy).map(Box::new);
 
     ScoreDiagnosis {
         before,
@@ -967,26 +976,28 @@ fn warning_diagnosis(blocks: &[Block], strategy: FillStrategy) -> ScoreDiagnosis
         ScoreIssueCode::EmptyStarSave,
         saves
             .iter()
-            .filter(|g| !g.items.iter().any(|i| i.is_instrument()))
-            .map(|g| g.head_id())
+            .filter(|g| !g.items(&items).iter().any(|i| i.is_instrument()))
+            .map(|g| g.head_id(&items))
             .collect(),
     );
 
     // W2: 스타 저장은 있는데 스타 실행이 없음
-    let has_run = body
-        .iter()
-        .any(|g| g.items.iter().any(|i| i.block.kind == BlockKind::StarRun));
+    let has_run = body.iter().any(|g| {
+        g.items(&items)
+            .iter()
+            .any(|i| i.block.kind == BlockKind::StarRun)
+    });
     if !has_run {
         push_issue(
             ScoreIssueCode::StarSaveWithoutRun,
-            saves.iter().map(|g| g.head_id()).collect(),
+            saves.iter().map(|g| g.head_id(&items)).collect(),
         );
     }
 
     // W3: 초기화되지 않은 악기에 연산판 부착
     push_issue(
         ScoreIssueCode::OperationWithoutLevel,
-        uninitialized_operations(&groups),
+        uninitialized_operations(&items, &groups),
     );
 
     // W5 / W6: 시작·반복이 둘 다 있을 때 한쪽만 비어 있음
@@ -999,23 +1010,26 @@ fn warning_diagnosis(blocks: &[Block], strategy: FillStrategy) -> ScoreDiagnosis
         .copied()
         .find(|g| g.head == Some(BlockKind::Repeat));
     if let (Some(s), Some(r)) = (start, repeat) {
-        if !s.has_content() && r.has_content() {
-            push_issue(ScoreIssueCode::EmptyStart, vec![s.head_id()]);
+        if !s.has_content(&items) && r.has_content(&items) {
+            push_issue(ScoreIssueCode::EmptyStart, vec![s.head_id(&items)]);
         }
-        if s.has_content() && !r.has_content() {
-            push_issue(ScoreIssueCode::EmptyRepeat, vec![r.head_id()]);
+        if s.has_content(&items) && !r.has_content(&items) {
+            push_issue(ScoreIssueCode::EmptyRepeat, vec![r.head_id(&items)]);
         }
     }
 
     // W7: 조건 블록 아래에 내용이 없음
-    let empty_conds: Vec<usize> = body.iter().flat_map(|g| empty_conditions(g)).collect();
+    let empty_conds: Vec<usize> = body
+        .iter()
+        .flat_map(|g| empty_conditions(g.items(&items)))
+        .collect();
     push_issue(ScoreIssueCode::EmptyCondition, empty_conds);
 
     // W1: 숫자판이 없는 악기 (스타 저장 안 악기는 제외)
     let no_level: Vec<usize> = groups
         .iter()
         .filter(|g| g.head != Some(BlockKind::StarSave))
-        .flat_map(|g| g.items.iter())
+        .flat_map(|g| g.items(&items).iter())
         .filter(|i| i.is_instrument() && i.block.plate.is_none())
         .map(|i| i.id)
         .collect();
@@ -1060,47 +1074,48 @@ fn warning_diagnosis(blocks: &[Block], strategy: FillStrategy) -> ScoreDiagnosis
 }
 
 /// 조건 블록 바로 다음이 또 조건 블록이거나 묶음 끝인 조건 블록 ID 목록.
-fn empty_conditions(g: &Group) -> Vec<usize> {
-    let real = &g.items;
+fn empty_conditions(items: &[Item]) -> Vec<usize> {
     let mut out = Vec::new();
-    for k in 0..real.len() {
-        if real[k].is_condition() && (k + 1 == real.len() || real[k + 1].is_condition()) {
-            out.push(real[k].id);
+    for k in 0..items.len() {
+        if items[k].is_condition() && (k + 1 == items.len() || items[k + 1].is_condition()) {
+            out.push(items[k].id);
         }
     }
     out
 }
 
 /// start/repeat 묶음 안에서 초기화되지 않은 악기에 붙은 연산판 줄 ID 목록.
-/// 스타 저장 안 악기는 별도 "스타 악기"이므로 초기화로 치지 않는다.
-fn uninitialized_operations(groups: &[Group]) -> Vec<usize> {
-    let is_init = |i: Item| i.is_instrument() && !i.is_operation();
-    let mut common: HashSet<BlockKind> = HashSet::new();
-    let mut ever: HashSet<BlockKind> = HashSet::new();
+/// 악기 5종 상태를 스택 배열 `[bool; 5]`로 추적해 힙 할당을 제거한다.
+fn uninitialized_operations(cur: &[Item], groups: &[Group]) -> Vec<usize> {
+    let mut common = [false; 5]; // 조건부 밖(공통부)에서 초기화된 악기
+    let mut ever = [false; 5]; // 묶음 전체에서 한 번이라도 초기화된 악기
     let mut bad = Vec::new();
 
     for g in groups.iter().filter(|g| g.is_body()) {
         let mut in_branch = false;
-        let mut branch: HashSet<BlockKind> = HashSet::new();
-        for &i in g.items.iter().skip(1) {
+        let mut branch = [false; 5]; // 현재 조건 갈래 내부에서 초기화된 악기
+        for &i in g.items(cur).iter().skip(1) {
             if i.is_condition() {
                 in_branch = true;
-                branch.clear();
-            } else if is_init(i) {
-                if in_branch {
-                    branch.insert(i.block.kind);
+                branch = [false; 5];
+            } else if let BlockKind::Instrument(inst) = i.block.kind {
+                let idx = inst.to_index() as usize;
+                if !i.is_operation() {
+                    if in_branch {
+                        branch[idx] = true;
+                    } else {
+                        common[idx] = true;
+                    }
+                    ever[idx] = true;
                 } else {
-                    common.insert(i.block.kind);
-                }
-                ever.insert(i.block.kind);
-            } else if i.is_instrument() {
-                let ok = if in_branch {
-                    branch.contains(&i.block.kind) || common.contains(&i.block.kind)
-                } else {
-                    ever.contains(&i.block.kind)
-                };
-                if !ok {
-                    bad.push(i.id);
+                    let ok = if in_branch {
+                        branch[idx] || common[idx]
+                    } else {
+                        ever[idx]
+                    };
+                    if !ok {
+                        bad.push(i.id);
+                    }
                 }
             }
         }
