@@ -14,6 +14,8 @@ struct BlockCameraView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// 뷰가 다시 그려져도 같은 카메라 세션을 유지한다.
     @StateObject private var camera = BlockCameraSession()
+    @State private var recognitionTask: Task<Void, Never>?
+    @State private var recognitionError: String?
 
     /// Split View 등 좁은 창에서는 자동으로 폰 배치가 쓰이도록 size class로 분기한다.
     private var isTablet: Bool {
@@ -24,8 +26,10 @@ struct BlockCameraView: View {
     let genreID: String
     /// 메인 버튼 탭 시 장르 선택 화면으로 되돌아가는 콜백이다.
     let onBackToMain: () -> Void
+    let onBlocksRecognized: ([Block]) -> Void
     
     var body: some View {
+        // [카메라 프리뷰] + [촬영 가이드 또는 촬영 사진] + [카메라 오류]
         ZStack {
             // 프리뷰가 준비되기 전이나 실패했을 때의 기본 배경이다.
             Color.black.ignoresSafeArea()
@@ -47,12 +51,24 @@ struct BlockCameraView: View {
                     .padding(.horizontal, 24 * scale)
             }
         }
+        #if DEBUG
+        .modifier(DebugBlockInjector(onBlocksRecognized: onBlocksRecognized))
+        #endif
+        .alert("블록 인식", isPresented: Binding(
+            get: { recognitionError != nil },
+            set: { if !$0 { recognitionError = nil } }
+        )) {
+            Button("확인", role: .cancel) {}
+        } message: {
+            Text(recognitionError ?? "")
+        }
         .onAppear {
             if scenePhase == .active {
                 camera.start()
             }
         }
         .onDisappear {
+            recognitionTask?.cancel()
             camera.stop()
         }
         .onChange(of: scenePhase) { phase in
@@ -254,8 +270,24 @@ struct BlockCameraView: View {
         .accessibilityLabel(Text("사진 찍기"))
     }
     
-    /// 촬영 직후 찍힌 사진을 임시로 확인하고 재촬영 또는 메인 복귀를 선택하는 화면이다.
-    /// - 연결/호출: `camera.capturedImage`가 non-nil일 때 `body`에서 표시 (추후 YOLO 인식 연동 예정)
+    /// 촬영 확인 화면에서 '블록 인식'을 누르면 진행 작업을 저장하고, 성공 시 블록 콜백으로 전달한다.
+    private func recognize(_ image: UIImage) {
+        guard recognitionTask == nil, let jpeg = image.jpegData(compressionQuality: 0.95) else { return }
+        recognitionTask = Task {
+            defer { recognitionTask = nil }
+            do {
+                let ids = try await BlockPhotoRecognizer.recognize(photo: jpeg)
+                guard !Task.isCancelled else { return }
+                onBlocksRecognized(ids.map(Block.init(id:)))
+            } catch {
+                guard !Task.isCancelled else { return }
+                recognitionError = error.localizedDescription
+            }
+        }
+    }
+
+    /// 촬영 직후 찍힌 사진을 확인하고 인식, 재촬영 또는 메인 복귀를 선택하는 화면이다.
+    /// - 연결/호출: `camera.capturedImage`가 non-nil일 때 `body`에서 표시
     private func capturedPreview(image: UIImage) -> some View {
         // [검정 배경] + [촬영된 사진] + [하단 액션 버튼 묶음]
         ZStack {
@@ -266,9 +298,14 @@ struct BlockCameraView: View {
                 .scaledToFit() // 사진 전체 화각·회전을 잘림 없이 확인
                 .ignoresSafeArea()
             
-            // 하단 정렬 컨테이너: [상단 여백] + [다시 촬영·메인 버튼 행]
+            // 하단 정렬 컨테이너: [상단 여백] + [블록 인식] + [다시 촬영·메인 버튼 행]
             VStack {
                 Spacer()
+                Button(recognitionTask == nil ? "블록 인식" : "인식 중…") {
+                    recognize(image)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(recognitionTask != nil)
                 // 액션 버튼 행: [다시 촬영 버튼] + [메인 버튼]
                 HStack(spacing: 16 * scale) {
                     Button {
@@ -291,12 +328,13 @@ struct BlockCameraView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                .disabled(recognitionTask != nil)
                 .padding(.bottom, 40 * scale)
             }
         }
     }
 }
 #Preview {
-    BlockCameraView(genreID: "pop", onBackToMain: {})
+    BlockCameraView(genreID: "pop", onBackToMain: {}, onBlocksRecognized: { _ in })
         .environment(\.designScale, 1)
 }
