@@ -1,0 +1,8 @@
+[package]
+name = "ai-inference"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+block-engine.workspace = true
+custom-genre.workspace = true

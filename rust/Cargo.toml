@@ -1,12 +1,11 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/hb-dsl",
-    "crates/hb-dsp",
-    "crates/hb-audio",
-    "crates/hb-section",
-    "crates/hb-ai",
-    "crates/hb-ffi",
+    "crates/block-engine",
+    "crates/audio-mixer",
+    "crates/custom-genre",
+    "crates/ai-inference",
+    "crates/native-bridge",
 ]
 
 [workspace.package]
@@ -15,8 +14,7 @@ edition = "2021"
 license = "Proprietary"
 
 [workspace.dependencies]
-hb-dsl = { path = "crates/hb-dsl" }
-hb-dsp = { path = "crates/hb-dsp" }
-hb-audio = { path = "crates/hb-audio" }
-hb-section = { path = "crates/hb-section" }
-hb-ai = { path = "crates/hb-ai" }
+block-engine = { path = "crates/block-engine" }
+audio-mixer = { path = "crates/audio-mixer" }
+custom-genre = { path = "crates/custom-genre" }
+ai-inference = { path = "crates/ai-inference" }

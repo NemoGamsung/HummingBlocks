@@ -14,12 +14,11 @@ HummingBlocks/
 ├── rust/                             # iOS/Android 100% 공용 Rust 코어 (Cargo Workspace)
 │   ├── Cargo.toml                    # Workspace 루트 설정
 │   └── crates/
-│       ├── hb-dsl/                   # 블록 코딩 V3 인터프리터, 정적 진단기(ScoreDiagnoser), BlockBundler
-│       ├── hb-dsp/                   # 순수 DSP 수학 커널 16종, ClickGridAligner, 파형 계산
-│       ├── hb-audio/                 # symphonia 디코더, WAV I/O, Lock-free 5트랙 믹서, 오프라인 1-Pass 믹서, MP3/ID3
-│       ├── hb-section/               # 커스텀 장르 섹션 파이프라인 [0]..[8] (분석·클러스터링·패키징·검증·캐시)
-│       ├── hb-ai/                    # Android ORT, iOS CoreML C-ABI 브릿지 호출, YOLO 전후처리, Android 스레드 튜너
-│       └── hb-ffi/                   # UniFFI(Swift/Kotlin 바인딩) + 실시간 오디오 C ABI(hb_audio_render)
+│       ├── block-engine/             # 블록 번호표, 줄 세우기(BlockBundler), 정적 진단기(ScoreDiagnoser), V3 순차 인터프리터
+│       ├── audio-mixer/              # symphonia 디코더, WAV I/O, Lock-free 5트랙 믹서, 오프라인 1-Pass 믹서, 녹음 클릭 정렬·파형, MP3/ID3
+│       ├── custom-genre/             # 커스텀 장르 섹션 파이프라인 [0]..[8] (분석·클러스터링·패키징·검증·캐시) 및 src/dsp/ 음원 수학 커널
+│       ├── ai-inference/             # Android ORT, iOS CoreML C-ABI 브릿지 호출, YOLO 전후처리, Android 스레드 튜너
+│       └── native-bridge/            # UniFFI(Swift/Kotlin 바인딩) + 실시간 오디오 C ABI(hb_audio_render)
 ├── ios/                              # iOS 네이티브 앱 (Xcode 프로젝트 / SwiftUI / AVFoundation / CoreML / Vision)
 ├── android/                          # Android 네이티브 앱 (Gradle 프로젝트 / Jetpack Compose / CameraX / Media3 / Oboe)
 ├── assets/                           # iOS/Android 공용 리소스 (l10n, 블록 SVG, 장르 JSON, 폰트, 기본 SFX)
@@ -34,34 +33,29 @@ HummingBlocks/
 
 ```mermaid
 flowchart BT
-    DSL["hb-dsl (순수 Rust · WASM 친화)"]
-    DSP["hb-dsp (순수 Rust · WASM 친화)"]
-    AUD["hb-audio (디코더 · 실시간/오프라인 믹서 · MP3)"]
-    SEC["hb-section (섹션 파이프라인 0~8단계)"]
-    AI["hb-ai (Android ORT · iOS CoreML 호출 · YOLO · 스레드 튜너)"]
-    FFI["hb-ffi (UniFFI + C ABI)"]
+    BLK["block-engine (순수 Rust · WASM 친화)"]
+    AUD["audio-mixer (디코더 · 실시간/오프라인 믹서 · 클릭 정렬 · MP3)"]
+    GEN["custom-genre (섹션 파이프라인 0~8단계 + src/dsp/ 순수 수학)"]
+    AI["ai-inference (Android ORT · iOS CoreML 호출 · YOLO · 스레드 튜너)"]
+    BRG["native-bridge (UniFFI + C ABI)"]
 
-    DSP --> AUD
-    DSP --> SEC
-    AUD --> SEC
-    DSL --> AI
-    DSP --> AI
-    SEC --> AI
-    DSL --> FFI
-    DSP --> FFI
-    AUD --> FFI
-    SEC --> FFI
-    AI --> FFI
+    AUD --> GEN
+    BLK --> AI
+    GEN --> AI
+    BLK --> BRG
+    AUD --> BRG
+    GEN --> BRG
+    AI --> BRG
 ```
 
 ### 핵심 경계 규칙
-1. **순수성 유지 (`hb-dsl`, `hb-dsp`):**
+1. **순수성 유지 (`block-engine`, `custom-genre::dsp`):**
    - OS 파일 시스템(`std::fs`), OS 스레드(`libc`), 플랫폼 API에 직접 의존하지 않습니다.
    - 바이트 슬라이스/메모리 버퍼 기반으로 작성하여 **초고속 단위 테스트(`cargo test`)** 와 **향후 웹(WASM) 확장**을 보장합니다.
-2. **오디오 실시간 안전성 (`hb-audio`):**
+2. **오디오 실시간 안전성 (`audio-mixer`):**
    - `hb_audio_render()` 실시간 콜백 경로에서는 힙 할당(`malloc`), `Mutex`, 파일 I/O, `panic!`을 금지합니다.
    - 제어 스레드와는 wait-free SPSC 링버퍼(`rtrb`)로만 통신합니다.
-3. **네이티브 브릿지 경계 (`hb-ffi`):**
+3. **네이티브 브릿지 경계 (`native-bridge`):**
    - 일반 비즈니스 로직·파이프라인·제어 API는 **`UniFFI`** 로 Swift/Kotlin 바인딩을 자동 생성합니다.
    - 초저지연 실시간 오디오 콜백 1개(`hb_audio_render`)만 raw **C ABI**로 노출합니다.
 4. **MP3 인코더 라이선스 격리:**

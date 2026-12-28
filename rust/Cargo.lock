@@ -3,44 +3,34 @@
 version = 4
 
 [[package]]
-name = "hb-ai"
+name = "ai-inference"
 version = "0.1.0"
 dependencies = [
- "hb-dsl",
- "hb-dsp",
- "hb-section",
+ "block-engine",
+ "custom-genre",
 ]
 
 [[package]]
-name = "hb-audio"
+name = "audio-mixer"
+version = "0.1.0"
+
+[[package]]
+name = "block-engine"
+version = "0.1.0"
+
+[[package]]
+name = "custom-genre"
 version = "0.1.0"
 dependencies = [
- "hb-dsp",
+ "audio-mixer",
 ]
 
 [[package]]
-name = "hb-dsl"
-version = "0.1.0"
-
-[[package]]
-name = "hb-dsp"
-version = "0.1.0"
-
-[[package]]
-name = "hb-ffi"
+name = "native-bridge"
 version = "0.1.0"
 dependencies = [
- "hb-ai",
- "hb-audio",
- "hb-dsl",
- "hb-dsp",
- "hb-section",
-]
-
-[[package]]
-name = "hb-section"
-version = "0.1.0"
-dependencies = [
- "hb-audio",
- "hb-dsp",
+ "ai-inference",
+ "audio-mixer",
+ "block-engine",
+ "custom-genre",
 ]
