@@ -4,7 +4,7 @@ iOS(SwiftUI) · Android(Jetpack Compose) 네이티브 앱과 Rust 공용 코어(
 
 ## 주요 디렉토리
 
-- [`rust/`](rust/) — iOS/Android 공용 Rust 코어 Cargo Workspace (`hb-dsl`, `hb-dsp`, `hb-audio`, `hb-section`, `hb-ai`, `hb-ffi`)
+- [`rust/`](rust/) — iOS/Android 공용 Rust 코어 Cargo Workspace (`block-engine`, `audio-mixer`, `custom-genre`, `ai-inference`, `native-bridge`)
 - [`ios/`](ios/) — iOS 네이티브 앱 (SwiftUI, AVFoundation, CoreML, Vision)
 - [`android/`](android/) — Android 네이티브 앱 (Jetpack Compose, CameraX, Media3, Oboe, `:detector` 프로세스)
 - [`assets/`](assets/) — iOS/Android 공용 리소스 (다국어, 블록 SVG, 장르 메타데이터, 폰트 등)

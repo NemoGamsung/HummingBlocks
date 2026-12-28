@@ -1,9 +1,0 @@
-[package]
-name = "hb-ai"
-version.workspace = true
-edition.workspace = true
-
-[dependencies]
-hb-dsl.workspace = true
-hb-dsp.workspace = true
-hb-section.workspace = true

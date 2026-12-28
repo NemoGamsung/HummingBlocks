@@ -1,0 +1,13 @@
+[package]
+name = "native-bridge"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+block-engine.workspace = true
+audio-mixer.workspace = true
+custom-genre.workspace = true
+ai-inference.workspace = true
