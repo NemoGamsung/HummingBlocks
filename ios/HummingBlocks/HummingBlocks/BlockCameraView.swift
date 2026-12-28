@@ -63,6 +63,9 @@ struct BlockCameraView: View {
             Text(recognitionError ?? "")
         }
         .onAppear {
+            Task(priority: .utility) {
+                await BlockPhotoRecognizer.shared.preload() // 촬영 전 CoreML 모델 백그라운드 사전 로드
+            }
             if scenePhase == .active {
                 camera.start()
             }
@@ -276,7 +279,7 @@ struct BlockCameraView: View {
         recognitionTask = Task {
             defer { recognitionTask = nil }
             do {
-                let ids = try await BlockPhotoRecognizer.recognize(photo: jpeg)
+                let ids = try await BlockPhotoRecognizer.shared.recognize(photo: jpeg)
                 guard !Task.isCancelled else { return }
                 onBlocksRecognized(ids.map(Block.init(id:)))
             } catch {
