@@ -3,4 +3,6 @@
 pub mod bundler;
 pub mod diagnoser;
 pub mod model;
+pub mod program;
 pub mod qr;
+pub mod runner;
