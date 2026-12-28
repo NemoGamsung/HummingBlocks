@@ -1,0 +1,82 @@
+[
+  {
+    "id": "pop",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "jazz",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "funk",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "rock",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "cyberpunk",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "bossa_nova",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "arirang",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "dance",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "classic",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "airplane",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "little_star",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "birthday",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "carol",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "arcade",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "march",
+    "enabled": true,
+    "replace_available": false
+  },
+  {
+    "id": "ballad",
+    "enabled": true,
+    "replace_available": false
+  }
+]

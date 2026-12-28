@@ -35,6 +35,7 @@ rust/target/
 *.pdb
 
 # === iOS / Xcode ===
+/ios/HummingBlocks/HummingBlocks/Models/nemo.tflite
 ios/DerivedData/
 ios/build/
 ios/Pods/
