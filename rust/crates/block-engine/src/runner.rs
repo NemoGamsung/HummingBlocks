@@ -3,6 +3,8 @@
 //! 연주 엔진이 다음 마디를 요청할 때마다 현재 위치(`pc`)에서 조건 분기·악기 연산·
 //! STAR 서브그룹 원자 병합을 계산해 `Vec<RunnerMeasure>`를 반환한다.
 
+use std::ops::Range;
+
 use crate::model::{BlockKind, Instrument, Plate};
 use crate::program::{is_condition_header, BlockProgram, Direction};
 
@@ -51,6 +53,8 @@ pub struct SequentialRunner {
     inst_reset_fixed: [bool; 5],
     /// STAR 정의 항목(중복 타입 포함, 정의 순서 유지).
     star_defs: Vec<(Instrument, u8)>,
+    /// 중복 타입 기준 서브그룹의 연속 인덱스 구간(생성 시 1회 사전 계산, 실행 중 힙 할당 0).
+    star_subgroup_ranges: Vec<Range<usize>>,
     /// `star_defs`와 같은 길이·순서로 대응하는 현재 레벨.
     star_levels: Vec<u8>,
     open_levels: [Option<u8>; 5],
@@ -68,6 +72,7 @@ impl SequentialRunner {
     /// 파싱된 `BlockProgram`으로 러너를 초기화한다.
     pub fn new(program: BlockProgram) -> Self {
         let star_defs = collect_star_defs(&program);
+        let star_subgroup_ranges = compute_star_subgroup_ranges(&star_defs);
         let mut runner = Self {
             program,
             pc: 0,
@@ -76,6 +81,7 @@ impl SequentialRunner {
             inst_reset_fixed: [false; 5],
             star_levels: Vec::new(),
             star_defs,
+            star_subgroup_ranges,
             open_levels: [None; 5],
             open_star_types: [false; 5],
             open_ops: [None; 5],
@@ -346,51 +352,30 @@ impl SequentialRunner {
         self.open_star_used = false;
     }
 
-    /// STAR 정의를 중복 타입 기준 서브그룹으로 분할해 서브그룹마다 원자 배치한다.
+    /// STAR 정의를 사전 계산된 서브그룹 구간 단위로 원자 배치한다(실행 중 힙 할당 0).
     /// 첫 서브그룹은 열린 마디와 충돌 없을 때만 합류하며, 메인 `inst_current_level`은 건드리지 않는다.
     fn merge_star_instruments(
         &mut self,
         measures: &mut Vec<RunnerMeasure>,
         op_kind: Option<OpKind>,
     ) {
-        let subgroups = self.star_subgroups();
-        for (group_idx, group) in subgroups.into_iter().enumerate() {
+        let group_count = self.star_subgroup_ranges.len();
+        for group_idx in 0..group_count {
+            let range = self.star_subgroup_ranges[group_idx].clone();
             let needs_new = group_idx > 0
-                || group
-                    .iter()
-                    .any(|&i| self.open_levels[self.star_defs[i].0.to_index() as usize].is_some());
+                || range
+                    .clone()
+                    .any(|i| self.open_levels[self.star_defs[i].0.to_index() as usize].is_some());
             if needs_new {
                 self.close_open_measure(measures);
             }
-            for i in group {
+            for i in range {
                 let idx = self.star_defs[i].0.to_index() as usize;
                 self.open_levels[idx] = Some(self.star_levels[i]);
                 self.open_star_types[idx] = true;
                 self.open_ops[idx] = op_kind;
             }
         }
-    }
-
-    /// 정의 항목 인덱스를 같은 타입 재등장 기준으로 서브그룹 분할한다.
-    fn star_subgroups(&self) -> Vec<Vec<usize>> {
-        let mut groups = Vec::new();
-        let mut current = Vec::new();
-        let mut seen = [false; 5];
-
-        for (i, &(inst, _)) in self.star_defs.iter().enumerate() {
-            let idx = inst.to_index() as usize;
-            if seen[idx] {
-                groups.push(current);
-                current = Vec::new();
-                seen = [false; 5];
-            }
-            seen[idx] = true;
-            current.push(i);
-        }
-        if !current.is_empty() {
-            groups.push(current);
-        }
-        groups
     }
 
     fn apply_instrument_op(&mut self, idx: usize, plate: Option<Plate>) -> u8 {
@@ -455,6 +440,28 @@ fn collect_star_defs(program: &BlockProgram) -> Vec<(Instrument, u8)> {
         }
     }
     defs
+}
+
+/// 정의 항목을 같은 타입 재등장 기준의 연속 인덱스 구간(`Range<usize>`)으로 사전 분할한다.
+fn compute_star_subgroup_ranges(star_defs: &[(Instrument, u8)]) -> Vec<Range<usize>> {
+    if star_defs.is_empty() {
+        return Vec::new();
+    }
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    let mut seen = [false; 5];
+
+    for (i, &(inst, _)) in star_defs.iter().enumerate() {
+        let idx = inst.to_index() as usize;
+        if seen[idx] {
+            ranges.push(start..i);
+            start = i;
+            seen = [false; 5];
+        }
+        seen[idx] = true;
+    }
+    ranges.push(start..star_defs.len());
+    ranges
 }
 
 fn plate_to_direct_level(plate: Option<Plate>) -> Option<u8> {

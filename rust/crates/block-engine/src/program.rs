@@ -68,26 +68,29 @@ impl BlockProgram {
     /// 블록 목록을 파싱·정규화하고 점프 테이블과 오류/경고를 계산한다.
     /// - 호출: 악보 진단 완료 후 `SequentialRunner::new`에 넘길 프로그램을 생성할 때 사용
     pub fn parse(input: &[Block]) -> Self {
-        let header_positions: Vec<usize> = input
-            .iter()
-            .enumerate()
-            .filter(|(_, b)| is_structure_header(b.kind))
-            .map(|(i, _)| i)
-            .collect();
+        // 1회 순회로 세그먼트 구간과 헤더 3종 개수를 동시에 수집한다.
+        let mut segments: Vec<(BlockKind, Range<usize>)> = Vec::new();
+        let mut orphan_end = input.len();
+        let mut play_count = 0usize;
+        let mut loop_count = 0usize;
+        let mut star_count = 0usize;
 
-        let orphan_end = header_positions.first().copied().unwrap_or(input.len());
-
-        // 구조 헤더별 세그먼트 추출
-        let mut segments: Vec<(BlockKind, Range<usize>)> =
-            Vec::with_capacity(header_positions.len());
-        for s in 0..header_positions.len() {
-            let start = header_positions[s];
-            let end = if s + 1 < header_positions.len() {
-                header_positions[s + 1]
+        for (i, b) in input.iter().enumerate() {
+            if !is_structure_header(b.kind) {
+                continue;
+            }
+            if let Some((_, prev)) = segments.last_mut() {
+                prev.end = i;
             } else {
-                input.len()
-            };
-            segments.push((input[start].kind, start..end));
+                orphan_end = i;
+            }
+            match b.kind {
+                BlockKind::Start => play_count += 1,
+                BlockKind::Repeat => loop_count += 1,
+                BlockKind::StarSave => star_count += 1,
+                _ => {}
+            }
+            segments.push((b.kind, i..input.len()));
         }
 
         // 열 배치는 실행 의미가 없으므로 [고아, STAR 정의들, START, LOOP] 순으로 정규화한다.
@@ -130,13 +133,6 @@ impl BlockProgram {
         // 구조 오류 및 경고 검증
         let mut errors = Vec::new();
         let mut warnings = Vec::new();
-
-        let play_count = input.iter().filter(|b| b.kind == BlockKind::Start).count();
-        let loop_count = input.iter().filter(|b| b.kind == BlockKind::Repeat).count();
-        let star_count = input
-            .iter()
-            .filter(|b| b.kind == BlockKind::StarSave)
-            .count();
 
         if play_count > 1 {
             errors.push(BlockProgramErrorCode::MultiplePlays);
