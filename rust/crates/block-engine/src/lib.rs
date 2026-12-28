@@ -2,3 +2,4 @@
 
 pub mod bundler;
 pub mod model;
+pub mod qr;
